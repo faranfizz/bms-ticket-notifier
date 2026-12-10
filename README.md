@@ -42,7 +42,7 @@ Scheduled checks then run automatically. GitHub may start scheduled workflows la
 
 - This version currently watches the Kasaragod BookMyShow region only. Kannur/Payyanur and Mangaluru are not configured yet.
 - It can report only the screen/format details that BookMyShow includes in its response. It will not infer a Doomsday auditorium or projection format from a cinema's general equipment specifications.
-- The KASA region code and coordinates are configured from the Kasaragod BookMyShow city listing. A successful first Actions run is still required to confirm that BookMyShow accepts the API request from GitHub Actions. If the request is rejected or blocked, the run fails without advancing the saved state.
+- The `KASA` API region code is a provisional candidate based on the BookMyShow `/kasa/` city route; the coordinates and geohash are approximate Kasaragod city-centre values. They have not yet been validated against the live API. A successful first Actions run is required to confirm the request. If BookMyShow rejects or blocks it, the run fails without advancing the saved state.
 - GitHub Actions schedule timing is not exact.
 - The repository is currently public. Change it to **Private** in GitHub Settings if you do not want its source visible publicly. Keep email credentials in GitHub Secrets.
 
