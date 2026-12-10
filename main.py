@@ -28,7 +28,7 @@ CONFIG = {
         "BMS_DATES",
         "20261217,20261218,20261219,20261220,20261221,20261222,20261223"
     ),          # comma-separated YYYYMMDD, empty = from URL
-    "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
+    "theatre": os.getenv("BMS_THEATRE", "MovieMax"),  # MovieMax-only substring filter
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
 }
 
