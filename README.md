@@ -53,15 +53,26 @@ Click **Add secret**.
 
 Do not paste your normal Apple Account password. Do not put either secret into a code file or a GitHub variable.
 
-### 3. Run the first test
+### 3. Test your iCloud email first
 
 1. Open the repository's **Actions** tab.
 2. Select **BMS Ticket Checker** on the left.
 3. Click **Run workflow**.
 4. Leave the branch as `main`.
-5. Click the green **Run workflow** button.
+5. Find the option **Send a test email through your iCloud account** and set it to `true`.
+6. Click the green **Run workflow** button.
 
-Wait for the run to finish, then open it and inspect the **Run checker** step. A successful run means the request reached BookMyShow and the email credentials worked if an alert needed to be sent.
+This test sends one message to your iCloud inbox and does not contact BookMyShow. Check your inbox (and Junk folder). The workflow run should show whether the email was sent successfully.
+
+### 4. Start the MovieMax check
+
+After the test email arrives:
+
+1. Return to **Actions → BMS Ticket Checker → Run workflow**.
+2. Leave **Send a test email through your iCloud account** set to `false`.
+3. Click **Run workflow**.
+
+This starts a real BookMyShow check. The first successful check saves the baseline and sends an email if MovieMax already has a bookable Doomsday show. Later scheduled checks run every 30 minutes.
 
 ## Current limitations to verify
 
