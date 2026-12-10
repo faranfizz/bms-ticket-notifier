@@ -15,6 +15,8 @@ from datetime import datetime
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 import requests
+import smtplib
+from email.message import EmailMessage
 
 # ──────────────────────────────────────────────────────────────────────
 # CONFIGURATION — edit these or set via env vars
@@ -32,9 +34,10 @@ CONFIG = {
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
 }
 
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+ICLOUD_EMAIL = os.getenv("ICLOUD_EMAIL", "").strip()
+ICLOUD_APP_PASSWORD = os.getenv("ICLOUD_APP_PASSWORD", "").strip()
+ICLOUD_SMTP_HOST = "smtp.mail.me.com"
+ICLOUD_SMTP_PORT = 587
 
 STATE_FILE = "bms_state.json"
 
@@ -423,19 +426,16 @@ def _cat_status_label(status):
 
 
 def send_email(subject, changes, shows, movie_info):
-    api_key = RESEND_API_KEY.strip()
-    to = RESEND_TO_EMAIL.strip()
-    frm = RESEND_FROM_EMAIL.strip() or "onboarding@resend.dev"
-
-    if not api_key or not to:
-        print("  ERROR: RESEND_API_KEY or RESEND_TO_EMAIL is missing; "
-              "state was not saved so this alert can retry.")
+    if not ICLOUD_EMAIL or not ICLOUD_APP_PASSWORD:
+        print(
+            "  ERROR: Add ICLOUD_EMAIL and ICLOUD_APP_PASSWORD "
+            "to GitHub Actions secrets. The state was not saved."
+        )
         sys.exit(1)
 
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
-    movie_name = movie_info.get("name", "Movie")
+    movie_name = movie_info.get("name", "Avengers: Doomsday")
 
-    # Build changes HTML
     changes_html = ""
     if changes:
         rows = "".join(
@@ -450,41 +450,37 @@ def send_email(subject, changes, shows, movie_info):
             {rows}
         </ul>"""
 
-    # Build shows section grouped by venue
     venue_groups = {}
-    for s in shows:
-        venue_groups.setdefault(s.venue_name, []).append(s)
+    for show in shows:
+        venue_groups.setdefault(show.venue_name, []).append(show)
 
     shows_html = ""
-    for vname, vshows in venue_groups.items():
+    for venue_name, venue_shows in venue_groups.items():
         show_rows = ""
-        for s in vshows:
+        for show in venue_shows:
             cats = " | ".join(
                 f"{escape(c.name)} Rs.{escape(c.price)} ({_cat_status_label(c.status)})"
-                for c in s.categories
+                for c in show.categories
             )
-            fmt = f" [{escape(s.screen_attr)}]" if s.screen_attr else ""
+            fmt = f" [{escape(show.screen_attr)}]" if show.screen_attr else ""
             show_rows += (
-                f'<tr>'
-                f'<td style="padding:5px 8px;border-bottom:1px solid #ddd;'
-                f'font-size:13px;vertical-align:top;">'
-                f'{escape(s.time)}{fmt}</td>'
-                f'<td style="padding:5px 8px;border-bottom:1px solid #ddd;'
-                f'font-size:13px;vertical-align:top;">'
-                f'{cats}</td>'
-                f'</tr>'
+                "<tr>"
+                '<td style="padding:5px 8px;border-bottom:1px solid #ddd;'
+                'font-size:13px;vertical-align:top;">'
+                f"{escape(show.time)}{fmt}</td>"
+                '<td style="padding:5px 8px;border-bottom:1px solid #ddd;'
+                'font-size:13px;vertical-align:top;">'
+                f"{cats}</td>"
+                "</tr>"
             )
-
         shows_html += f"""
         <p style="margin:14px 0 4px 0;font-size:14px;font-weight:bold;color:#333;">
-            {escape(vname)}
+            {escape(venue_name)}
         </p>
         <table style="width:100%;border-collapse:collapse;font-size:13px;">
             <tr style="background:#f5f5f5;">
-                <th style="padding:5px 8px;text-align:left;border-bottom:1px solid #ddd;
-                           font-weight:bold;">Time</th>
-                <th style="padding:5px 8px;text-align:left;border-bottom:1px solid #ddd;
-                           font-weight:bold;">Categories</th>
+                <th style="padding:5px 8px;text-align:left;border-bottom:1px solid #ddd;">Time</th>
+                <th style="padding:5px 8px;text-align:left;border-bottom:1px solid #ddd;">Categories</th>
             </tr>
             {show_rows}
         </table>"""
@@ -511,54 +507,48 @@ def send_email(subject, changes, shows, movie_info):
     </h3>
     {shows_html}
     <p style="margin:24px 0 0 0;font-size:12px;color:#999;">
-        This is an automated alert from BMS Ticket Notifier.
+        This is an automated MovieMax alert from BMS Ticket Notifier.
     </p>
 </body>
 </html>"""
 
-    # Build plain-text version with full show details
     plain_lines = [
         subject, "", f"Checked at: {now_str}",
         f"BookMyShow page: {CONFIG['url']}", ""
     ]
     if changes:
         plain_lines.append("Changes Detected:")
-        plain_lines.extend(f"  - {c}" for c in changes)
+        plain_lines.extend(f"  - {change}" for change in changes)
         plain_lines.append("")
     plain_lines.append("Current Showtimes:")
-    for vname, vshows in venue_groups.items():
-        plain_lines.append(f"\n{vname}")
-        for s in vshows:
+    for venue_name, venue_shows in venue_groups.items():
+        plain_lines.append(f"\n{venue_name}")
+        for show in venue_shows:
             cats = " | ".join(
                 f"{c.name} Rs.{c.price} ({_cat_status_label(c.status)})"
-                for c in s.categories
+                for c in show.categories
             )
-            fmt = f" [{s.screen_attr}]" if s.screen_attr else ""
-            plain_lines.append(f"  {s.time}{fmt} - {cats}")
-    plain_lines.extend(["", "This is an automated alert from BMS Ticket Notifier."])
-    plain = "\n".join(plain_lines)
+            fmt = f" [{show.screen_attr}]" if show.screen_attr else ""
+            plain_lines.append(f"  {show.time}{fmt} - {cats}")
+    plain_lines.extend(["", "This is an automated MovieMax alert from BMS Ticket Notifier."])
+
+    message = EmailMessage()
+    message["From"] = ICLOUD_EMAIL
+    message["To"] = ICLOUD_EMAIL
+    message["Subject"] = subject
+    message.set_content("\n".join(plain_lines))
+    message.add_alternative(html, subtype="html")
 
     try:
-        resp = requests.post(
-            "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "from": frm, "to": [to],
-                "subject": subject,
-                "text": plain, "html": html,
-            },
-            timeout=15,
-        )
-        if resp.status_code in (200, 201):
-            print(f"  ✅ Email sent to {to}")
-        else:
-            print(f"  ❌ Resend {resp.status_code}: {resp.text}")
-            sys.exit(1)
-    except requests.RequestException as e:
-        print(f"  ❌ Email failed: {e}")
+        with smtplib.SMTP(ICLOUD_SMTP_HOST, ICLOUD_SMTP_PORT, timeout=25) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            server.login(ICLOUD_EMAIL, ICLOUD_APP_PASSWORD)
+            server.send_message(message)
+        print(f"  Email sent successfully to {ICLOUD_EMAIL}")
+    except (smtplib.SMTPException, OSError) as e:
+        print(f"  ERROR: iCloud email delivery failed: {e}")
         sys.exit(1)
 
 
