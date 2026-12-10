@@ -4,7 +4,13 @@ on:
   schedule:
     # Every 30 minutes
     - cron: '*/30 * * * *'
-  workflow_dispatch:  # Manual trigger button
+  workflow_dispatch:
+    inputs:
+      send_test_email:
+        description: "Send a test email through your iCloud account"
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   check-tickets:
@@ -29,6 +35,7 @@ jobs:
         env:
           ICLOUD_EMAIL: ${{ secrets.ICLOUD_EMAIL }}
           ICLOUD_APP_PASSWORD: ${{ secrets.ICLOUD_APP_PASSWORD }}
+          BMS_TEST_EMAIL: ${{ inputs.send_test_email }}
           BMS_URL: https://in.bookmyshow.com/movies/kasaragod/avengers-doomsday-3d-kasaragod/buytickets/ET00526289
           BMS_DATES: 20261217,20261218,20261219,20261220,20261221,20261222,20261223
           BMS_THEATRE: "MovieMax"
