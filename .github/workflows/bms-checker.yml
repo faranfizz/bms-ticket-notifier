@@ -32,7 +32,7 @@ jobs:
           RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
           BMS_URL: https://in.bookmyshow.com/movies/kasaragod/avengers-doomsday-3d-kasaragod/buytickets/ET00526289
           BMS_DATES: 20261217,20261218,20261219,20261220,20261221,20261222,20261223
-          BMS_THEATRE: ""
+          BMS_THEATRE: "MovieMax"
           BMS_TIME: ""
         run: uv run main.py
 
