@@ -62,7 +62,8 @@ TIME_PERIODS = {
 }
 
 REGION_MAP = {
-    # Kasaragod city centre; KASA is the BookMyShow city key/code.
+    # Candidate API region header for the /kasa/ city route.
+    # A successful live response is still required to validate it.
     "kasaragod":  ("KASA", "kasaragod", "12.49838", "74.98959", "tdjr47mb2"),
     "chennai":    ("CHEN",   "chennai",    "13.056", "80.206", "tf3"),
     "mumbai":     ("MUMBAI", "mumbai",     "19.076", "72.878", "te7"),
@@ -488,6 +489,7 @@ def send_email(subject, changes, shows, movie_info):
             {show_rows}
         </table>"""
 
+    event_url = escape(CONFIG["url"])
     html = f"""<!doctype html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -502,7 +504,7 @@ def send_email(subject, changes, shows, movie_info):
     <hr style="border:none;border-top:1px solid #ddd;margin:0 0 20px 0;">
     {changes_html}
     <p style="margin:0 0 16px 0;font-size:13px;">
-        <a href="{escape(CONFIG["url"])}">Open BookMyShow listing</a>
+        <a href="{event_url}">Open BookMyShow listing</a>
     </p>
     <h3 style="margin:0 0 8px 0;font-size:15px;font-weight:bold;color:#333;">
         Current Showtimes
