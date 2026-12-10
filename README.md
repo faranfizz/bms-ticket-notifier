@@ -1,53 +1,81 @@
-# BMS Ticket Notifier — Avengers: Doomsday
+# Avengers: Doomsday — MovieMax Kasaragod Alert
 
-This fork is configured for the BookMyShow **Avengers: Doomsday English 3D** event at MovieMax Circle, Kasaragod.
+This repository checks the BookMyShow Avengers: Doomsday English 3D listing for **MovieMax Circle, Kasaragod**.
 
-## Monitoring configuration
+## What the checker is configured to do
 
-- Event code: `ET00526289`
-- Region slug: `kasaragod`
-- Dates checked: 17–23 December 2026
-- Cinema filter: MovieMax Circle (BookMyShow venue name contains “MovieMax”)
-- Check schedule: every 30 minutes, subject to GitHub Actions scheduling delays
+- BookMyShow event: `ET00526289`
+- Region page: Kasaragod
+- Theatre filter: MovieMax
+- Dates: 17–23 December 2026
+- Check interval: every 30 minutes (GitHub Actions may start a scheduled run late)
 
-The first successful check silently saves the current listing as its baseline. Later checks email only for a newly bookable show/category, a date opening, a showtime or screen/format change, a price change, or a category becoming bookable again after being listed as sold out.
+It emails when a MovieMax screening first appears as bookable, or when a watched show has a meaningful change: showtime, screen/format, price, or availability. The first successful check also emails if MovieMax is already showing a bookable screening.
 
-Alerts include the BookMyShow event-page link and the current showtimes returned by BookMyShow. The checker is read-only: it does not book tickets, choose seats, or make payments.
+It does not buy tickets, select seats, or make payments.
 
-## One-time email setup
+## Email setup — two GitHub secrets
 
-Open **Settings → Secrets and variables → Actions → New repository secret** and add:
+This version sends through your own iCloud Mail account. You do not need Resend or a separate sending domain.
 
-| Secret name | Value |
-|---|---|
-| `RESEND_API_KEY` | Your Resend API key |
-| `RESEND_TO_EMAIL` | Your iCloud inbox address |
-| `RESEND_FROM_EMAIL` | An address on a domain verified in Resend |
+### 1. Generate an Apple app-specific password
 
-The recipient is stored as a GitHub Secret rather than in the source code.
+1. Open [account.apple.com](https://account.apple.com/) and sign in to your Apple Account.
+2. Open **Sign-In and Security**.
+3. Choose **App-Specific Passwords**.
+4. Select **Generate an app-specific password**.
+5. Give it a label such as `MovieMax alerts`.
+6. Copy the generated password somewhere safe. You will only paste it into GitHub; do not send it to anyone.
 
-**Resend sender requirement:** its shared test sender, `onboarding@resend.dev`, only delivers to the email address associated with your Resend account. To send alerts to a different address, verify a domain you control in Resend and set `RESEND_FROM_EMAIL` to an address on that verified domain. See [Resend domain documentation](https://resend.com/docs/dashboard/domains/introduction).
+Apple requires two-factor authentication to generate app-specific passwords. This is not your normal Apple Account password. See [Apple's instructions](https://support.apple.com/en-us/102654).
 
-## Start the checker
+### 2. Add the two secrets to GitHub
 
-After adding the three secrets:
+1. Open this repository: [faranfizz/bms-ticket-notifier](https://github.com/faranfizz/bms-ticket-notifier).
+2. Click **Settings**.
+3. In the left sidebar, find **Secrets and variables**.
+4. Click **Actions**.
+5. Under the **Secrets** tab, click **New repository secret**.
+
+Create the first secret:
+
+- **Name:** `ICLOUD_EMAIL`
+- **Secret:** your full iCloud email address
+
+Click **Add secret**.
+
+Create the second secret:
+
+- **Name:** `ICLOUD_APP_PASSWORD`
+- **Secret:** paste the app-specific password you just generated
+
+Click **Add secret**.
+
+Do not paste your normal Apple Account password. Do not put either secret into a code file or a GitHub variable.
+
+### 3. Run the first test
 
 1. Open the repository's **Actions** tab.
-2. Select **BMS Ticket Checker**.
+2. Select **BMS Ticket Checker** on the left.
 3. Click **Run workflow**.
+4. Leave the branch as `main`.
+5. Click the green **Run workflow** button.
 
-Scheduled checks then run automatically. GitHub may start scheduled workflows later than the exact cron time.
+Wait for the run to finish, then open it and inspect the **Run checker** step. A successful run means the request reached BookMyShow and the email credentials worked if an alert needed to be sent.
 
-## Scope and limitations
+## Current limitations to verify
 
-- This version currently watches MovieMax in the Kasaragod BookMyShow region only. Other Kasaragod cinemas, Kannur/Payyanur and Mangaluru are not configured.
-- It can report only the screen/format details that BookMyShow includes in its response. It will not infer a Doomsday auditorium or projection format from a cinema's general equipment specifications.
-- The `KASA` API region code is a provisional candidate based on the BookMyShow `/kasa/` city route; the coordinates and geohash are approximate Kasaragod city-centre values. They have not yet been validated against the live API. A successful first Actions run is required to confirm the request. If BookMyShow rejects or blocks it, the run fails without advancing the saved state.
-- GitHub Actions schedule timing is not exact.
-- The repository is currently public. Change it to **Private** in GitHub Settings if you do not want its source visible publicly. Keep email credentials in GitHub Secrets.
+- The `KASA` API region code is provisional, based on BookMyShow's Kasaragod city route. Its coordinates/geohash are approximate city-centre values and have not yet been validated against the live API. The first run must confirm that BookMyShow accepts them.
+- GitHub Actions may be blocked by BookMyShow or delayed by GitHub. A failed run does not count as a successful check and does not update the saved baseline.
+- Only MovieMax in the Kasaragod region is configured. Other Kasaragod theatres, Kannur/Payyanur, and Mangaluru are not included yet.
+- Only format/screen information returned by BookMyShow is reported. The checker does not infer a Doomsday screen from the theatre's general equipment specifications.
+
+## Repository visibility
+
+This repository is a fork of a public repository. GitHub does not allow a public fork to be made private by itself. The source currently contains no email password or API key. GitHub Actions secrets are stored separately from the source code.
 
 ## Main files
 
-- `main.py`: BookMyShow request, English check, change detection, and email delivery.
-- `.github/workflows/bms-checker.yml`: scheduled/manual GitHub Actions workflow.
-- `bms_state.json`: saved comparison baseline, reset for this movie.
+- `main.py`: BookMyShow checker, comparison logic, and iCloud email sender.
+- `.github/workflows/bms-checker.yml`: scheduled/manual workflow.
+- `bms_state.json`: saved baseline; currently reset for this movie.
