@@ -22,9 +22,12 @@ import requests
 CONFIG = {
     "url": os.getenv(
         "BMS_URL",
-        "https://in.bookmyshow.com/movies/chennai/dhurandhar-the-revenge/buytickets/ET00478890"
+        "https://in.bookmyshow.com/movies/kasaragod/avengers-doomsday-3d-kasaragod/buytickets/ET00526289"
     ),
-    "dates": os.getenv("BMS_DATES", ""),          # comma-separated YYYYMMDD, empty = from URL
+    "dates": os.getenv(
+        "BMS_DATES",
+        "20261217,20261218,20261219,20261220,20261221,20261222,20261223"
+    ),          # comma-separated YYYYMMDD, empty = from URL
     "theatre": os.getenv("BMS_THEATRE", ""),       # substring filter, empty = all
     "time_period": os.getenv("BMS_TIME", ""),      # e.g. "evening,night", empty = all
 }
@@ -59,6 +62,8 @@ TIME_PERIODS = {
 }
 
 REGION_MAP = {
+    # Kasaragod city centre; KASA is the BookMyShow city key/code.
+    "kasaragod":  ("KASA", "kasaragod", "12.49838", "74.98959", "tdjr47mb2"),
     "chennai":    ("CHEN",   "chennai",    "13.056", "80.206", "tf3"),
     "mumbai":     ("MUMBAI", "mumbai",     "19.076", "72.878", "te7"),
     "delhi-ncr":  ("NCR",    "delhi-ncr",  "28.613", "77.209", "ttn"),
@@ -119,9 +124,12 @@ def parse_bms_url(url):
 
 def resolve_region(slug):
     key = (slug or "").lower().strip()
-    if key in REGION_MAP:
-        return REGION_MAP[key]
-    return (key.upper()[:6], key, "0", "0", "")
+    if key not in REGION_MAP:
+        raise ValueError(
+            f"Unsupported BookMyShow region '{key}'. "
+            "Add a verified region code and coordinates before monitoring it."
+        )
+    return REGION_MAP[key]
 
 
 # ──────────────────────────────────────────────────────────────────────
@@ -330,11 +338,16 @@ def build_state(shows, dates):
             key = f"{s.venue_code}|{s.session_id}|{s.date_code}|{c.name}"
             show_state[key] = {
                 "venue": s.venue_name,
+                "venue_code": s.venue_code,
+                "session_id": s.session_id,
                 "time": s.time,
+                "time_code": s.time_code,
                 "date": s.date_code,
                 "cat": c.name,
                 "price": c.price,
                 "status": c.status,
+                "screen_attr": s.screen_attr,
+                "booking_url": CONFIG["url"],
             }
 
     date_state = {
@@ -347,40 +360,59 @@ def build_state(shows, dates):
 def detect_changes(old_state, new_state):
     changes = []
 
-    # New dates opening
     old_dates = old_state.get("dates", {})
     new_dates = new_state.get("dates", {})
-    for dc, status in new_dates.items():
-        old_status = old_dates.get(dc)
-        if (old_status == "NOT_OPEN"
-                and status in ("BOOKABLE", "AVAILABLE")):
-            changes.append(f"📅 NEW DATE OPENED: {dc}")
+    for dc, status in sorted(new_dates.items()):
+        if old_dates.get(dc) == "NOT_OPEN" and status in ("BOOKABLE", "AVAILABLE"):
+            changes.append(f"NEW DATE OPENED: {dc}")
 
     old_shows = old_state.get("shows", {})
     new_shows = new_state.get("shows", {})
 
-    # New showtimes
-    for key in set(new_shows) - set(old_shows):
-        s = new_shows[key]
-        changes.append(
-            f"🆕 NEW: {s['venue']} {s['time']} [{s['date']}] "
-            f"— {s['cat']} ₹{s['price']}"
-        )
-
-    # Sold out → available
-    for key, new_s in new_shows.items():
-        old_s = old_shows.get(key)
-        if old_s and old_s["status"] == "0" and new_s["status"] != "0":
-            lbl, ico = AVAIL_STATUS_MAP.get(
-                new_s["status"], ("UNKNOWN", "⚪")
-            )
+    # Alert on new categories only when the category is bookable.
+    for key in sorted(set(new_shows) - set(old_shows)):
+        show = new_shows[key]
+        if show.get("status") in ("1", "2", "3"):
             changes.append(
-                f"{ico} BACK: {new_s['venue']} {new_s['time']} "
-                f"[{new_s['date']}] — {new_s['cat']} → {lbl}"
+                f"NEW BOOKABLE SHOW: {show['venue']} {show['time']} "
+                f"[{show['date']}] — {show['cat']} Rs.{show['price']}"
+            )
+
+    # Detect material changes to a previously known show/category.
+    for key in sorted(set(old_shows) & set(new_shows)):
+        old_show, new_show = old_shows[key], new_shows[key]
+
+        if old_show.get("time") != new_show.get("time"):
+            changes.append(
+                f"SHOWTIME CHANGED: {new_show['venue']} "
+                f"{old_show.get('time', '?')} → {new_show['time']} "
+                f"[{new_show['date']}]"
+            )
+
+        if old_show.get("screen_attr", "") != new_show.get("screen_attr", ""):
+            changes.append(
+                f"SCREEN/FORMAT CHANGED: {new_show['venue']} "
+                f"{new_show['time']} [{new_show['date']}] — "
+                f"{old_show.get('screen_attr') or 'not stated'} → "
+                f"{new_show.get('screen_attr') or 'not stated'}"
+            )
+
+        if old_show.get("price") != new_show.get("price"):
+            changes.append(
+                f"PRICE CHANGED: {new_show['venue']} {new_show['time']} "
+                f"[{new_show['date']}] — {new_show['cat']} "
+                f"Rs.{old_show.get('price')} → Rs.{new_show.get('price')}"
+            )
+
+        if old_show.get("status") == "0" and new_show.get("status") in ("1", "2", "3"):
+            label, _ = AVAIL_STATUS_MAP.get(new_show["status"], ("AVAILABLE", ""))
+            changes.append(
+                f"BOOKING AVAILABLE AGAIN: {new_show['venue']} "
+                f"{new_show['time']} [{new_show['date']}] — "
+                f"{new_show['cat']} ({label})"
             )
 
     return changes
-
 
 # ──────────────────────────────────────────────────────────────────────
 # EMAIL NOTIFICATION (Resend)
@@ -395,8 +427,9 @@ def send_email(subject, changes, shows, movie_info):
     frm = RESEND_FROM_EMAIL.strip() or "onboarding@resend.dev"
 
     if not api_key or not to:
-        print("  ⚠️  Skipping email — RESEND_API_KEY or RESEND_TO_EMAIL not set.")
-        return
+        print("  ERROR: RESEND_API_KEY or RESEND_TO_EMAIL is missing; "
+              "state was not saved so this alert can retry.")
+        sys.exit(1)
 
     now_str = datetime.now().strftime("%d %b %Y, %I:%M %p")
     movie_name = movie_info.get("name", "Movie")
@@ -468,6 +501,9 @@ def send_email(subject, changes, shows, movie_info):
     </p>
     <hr style="border:none;border-top:1px solid #ddd;margin:0 0 20px 0;">
     {changes_html}
+    <p style="margin:0 0 16px 0;font-size:13px;">
+        <a href="{escape(CONFIG["url"])}">Open BookMyShow listing</a>
+    </p>
     <h3 style="margin:0 0 8px 0;font-size:15px;font-weight:bold;color:#333;">
         Current Showtimes
     </h3>
@@ -479,7 +515,10 @@ def send_email(subject, changes, shows, movie_info):
 </html>"""
 
     # Build plain-text version with full show details
-    plain_lines = [subject, "", f"Checked at: {now_str}", ""]
+    plain_lines = [
+        subject, "", f"Checked at: {now_str}",
+        f"BookMyShow page: {CONFIG['url']}", ""
+    ]
     if changes:
         plain_lines.append("Changes Detected:")
         plain_lines.extend(f"  - {c}" for c in changes)
@@ -538,9 +577,13 @@ def main():
         print("  ❌ Invalid BMS_URL. Could not extract event/region.")
         sys.exit(1)
 
-    region_code, region_slug_r, lat, lon, geohash = resolve_region(
-        region_slug
-    )
+    try:
+        region_code, region_slug_r, lat, lon, geohash = resolve_region(
+            region_slug
+        )
+    except ValueError as e:
+        print(f"  ERROR: {e}")
+        sys.exit(1)
 
     # Determine dates to check
     raw_dates = CONFIG["dates"].strip()
@@ -559,24 +602,43 @@ def main():
     all_dates = []
     movie_info = {"name": "Unknown", "language": ""}
 
+    successful_fetches = 0
     for dc in date_list:
         data = fetch_bms(event_code, dc, region_code,
                          region_slug_r, lat, lon, geohash)
         if not data:
-            print(f"  ⚠️  No data for date {dc or '(default)'}")
+            print(f"  ERROR: No response for date {dc or '(default)'}")
             continue
 
+        successful_fetches += 1
         if movie_info["name"] == "Unknown":
             movie_info = parse_movie_info(data)
 
         all_dates.extend(parse_dates(data))
         all_shows.extend(parse_shows(data))
 
-    if not all_shows:
-        print("  ❌ No showtimes found.")
-        sys.exit(0)
+    if successful_fetches == 0:
+        print("  ERROR: BookMyShow returned no usable data; state unchanged.")
+        sys.exit(1)
 
-    print(f"  🎬 {movie_info['name']}  {movie_info['language']}")
+    if "english" not in movie_info.get("language", "").lower():
+        print(
+            "  ERROR: Could not verify English in the BookMyShow response "
+            f"(language field: {movie_info.get('language')!r}); state unchanged."
+        )
+        sys.exit(1)
+
+    print(f"  MOVIE: {movie_info['name']}  {movie_info['language']}")
+
+    if not all_shows:
+        print("  No showtimes published yet.")
+        date_only_state = build_state([], all_dates)
+        if date_only_state.get("dates"):
+            save_state(date_only_state)
+            print("  Saved date availability baseline.")
+        else:
+            print("  No date data to save; state unchanged.")
+        sys.exit(0)
 
     # Apply filters
     filtered = filter_shows(
@@ -598,7 +660,7 @@ def main():
     save_state(new_state)
 
     if changes:
-        print(f"\n  ⚡ {len(changes)} change(s) detected:")
+        print(f"\n  {len(changes)} change(s) detected:")
         for c in changes:
             print(f"     {c}")
         send_email(
@@ -606,7 +668,10 @@ def main():
             changes, filtered, movie_info,
         )
     else:
-        print("  ✅ No changes since last check.")
+        print("  No changes since last check.")
+
+    # Do not advance the baseline until any required alert has been delivered.
+    save_state(new_state)
 
     # Print current status
     print(f"\n  Current status ({len(filtered)} shows):")
