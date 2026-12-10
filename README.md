@@ -1,69 +1,53 @@
-# BMS Ticket Notifier
+# BMS Ticket Notifier — Avengers: Doomsday
 
-Automatically monitors [BookMyShow](https://in.bookmyshow.com) for ticket availability and sends you an email alert when something changes.
+This fork is configured for the BookMyShow **Avengers: Doomsday English 3D** event in Kasaragod.
 
-Runs every n minutes via GitHub Actions. (You can set it via cron jobs, tho GH Actions doesn't kick in accurately)
+## Monitoring configuration
 
-## How It Works
+- Event code: `ET00526289`
+- Region slug: `kasaragod`
+- Dates checked: 17–23 December 2026
+- Cinema filter: all cinemas returned for the Kasaragod region
+- Check schedule: every 30 minutes, subject to GitHub Actions scheduling delays
 
-1. Fetches showtimes from the BookMyShow API for a given movie URL
-2. Compares results with the previous check (stored in `bms_state.json`)
-3. Sends an HTML email via [Resend](https://resend.com) if anything changed (new shows, dates opening, availability updates)
+The first successful check silently saves the current listing as its baseline. Later checks email only for a newly bookable show/category, a date opening, a showtime or screen/format change, a price change, or a category becoming bookable again after being listed as sold out.
 
-## Setup
+Alerts include the BookMyShow event-page link and the current showtimes returned by BookMyShow. The checker is read-only: it does not book tickets, choose seats, or make payments.
 
-### 1. Fork this repository
+## One-time email setup
 
-### 2. Set GitHub Secrets
+Open **Settings → Secrets and variables → Actions → New repository secret** and add:
 
-Go to **Settings → Secrets and variables → Actions** and add:
+| Secret name | Value |
+|---|---|
+| `RESEND_API_KEY` | Your Resend API key |
+| `RESEND_TO_EMAIL` | Your iCloud inbox address |
+| `RESEND_FROM_EMAIL` | An address on a domain verified in Resend |
 
-| Secret | Description |
-|--------|-------------|
-| `RESEND_API_KEY` | API key from [resend.com](https://resend.com) |
-| `RESEND_FROM_EMAIL` | Email address to send notifications (use your own domain email or anything@resend.dev) |
-| `RESEND_TO_EMAIL` | Email address to receive notifications |
+The recipient is stored as a GitHub Secret rather than in the source code.
 
-### 3. Set GitHub Variables
+**Resend sender requirement:** its shared test sender, `onboarding@resend.dev`, only delivers to the email address associated with your Resend account. To send alerts to a different address, verify a domain you control in Resend and set `RESEND_FROM_EMAIL` to an address on that verified domain. See [Resend domain documentation](https://resend.com/docs/dashboard/domains/introduction).
 
-Go to **Settings → Secrets and variables → Actions → Variables** and add:
+## Start the checker
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `BMS_URL` | BookMyShow ticket page URL | `https://in.bookmyshow.com/movies/chennai/.../ET00123456` |
-| `BMS_DATES` | Dates to monitor (YYYYMMDD, comma-separated). Leave empty to auto-detect from URL. | `20260318,20260319` |
-| `BMS_THEATRE` | Filter by theatre name (substring match, comma-separated) | `PVR,IMAX` |
-| `BMS_TIME` | Filter by time period (comma-separated) | `evening,night` |
+After adding the three secrets:
 
-**Time periods:** `morning` (6–12), `afternoon` (12–16), `evening` (16–19), `night` (19–24)
+1. Open the repository's **Actions** tab.
+2. Select **BMS Ticket Checker**.
+3. Click **Run workflow**.
 
-### 4. Trigger the workflow
+Scheduled checks then run automatically. GitHub may start scheduled workflows later than the exact cron time.
 
-Go to **Actions → BMS Ticket Checker** and click **Run workflow**, or wait for it to run automatically every 30 minutes.
+## Scope and limitations
 
-## Local Usage
+- This version currently watches the Kasaragod BookMyShow region only. Kannur/Payyanur and Mangaluru are not configured yet.
+- It can report only the screen/format details that BookMyShow includes in its response. It will not infer a Doomsday auditorium or projection format from a cinema's general equipment specifications.
+- The KASA region code and coordinates are configured from the Kasaragod BookMyShow city listing. A successful first Actions run is still required to confirm that BookMyShow accepts the API request from GitHub Actions. If the request is rejected or blocked, the run fails without advancing the saved state.
+- GitHub Actions schedule timing is not exact.
+- The repository is currently public. Change it to **Private** in GitHub Settings if you do not want its source visible publicly. Keep email credentials in GitHub Secrets.
 
-Requires Python 3.14+ and [uv](https://docs.astral.sh/uv/).
+## Main files
 
-```bash
-uv sync --frozen
-
-export BMS_URL="https://in.bookmyshow.com/movies/chennai/.../ET00123456"
-export BMS_DATES="20260318,20260319"
-export BMS_THEATRE="PVR"
-export BMS_TIME="evening,night"
-export RESEND_API_KEY="re_..."
-export RESEND_TO_EMAIL="you@example.com"
-export RESEND_TO_EMAIL="python@resend.dev"
-
-uv run main.py
-```
-
-## Notifications
-
-You'll receive an email when:
-- A new showtime is added
-- A date opens for booking
-- Seat availability changes (e.g. sold out → available)
-
-Emails show a summary of what changed and the current status of all monitored shows, grouped by theatre.
+- `main.py`: BookMyShow request, English check, change detection, and email delivery.
+- `.github/workflows/bms-checker.yml`: scheduled/manual GitHub Actions workflow.
+- `bms_state.json`: saved comparison baseline, reset for this movie.

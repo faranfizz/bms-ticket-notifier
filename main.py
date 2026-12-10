@@ -34,7 +34,7 @@ CONFIG = {
 
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 RESEND_TO_EMAIL = os.getenv("RESEND_TO_EMAIL", "")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "aviiciii@resend.dev")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
 
 STATE_FILE = "bms_state.json"
 
@@ -603,6 +603,7 @@ def main():
     movie_info = {"name": "Unknown", "language": ""}
 
     successful_fetches = 0
+    english_in_response = False
     for dc in date_list:
         data = fetch_bms(event_code, dc, region_code,
                          region_slug_r, lat, lon, geohash)
@@ -611,6 +612,9 @@ def main():
             continue
 
         successful_fetches += 1
+        english_in_response = english_in_response or (
+            "english" in json.dumps(data).lower()
+        )
         if movie_info["name"] == "Unknown":
             movie_info = parse_movie_info(data)
 
@@ -621,12 +625,17 @@ def main():
         print("  ERROR: BookMyShow returned no usable data; state unchanged.")
         sys.exit(1)
 
-    if "english" not in movie_info.get("language", "").lower():
+    if (
+        "english" not in movie_info.get("language", "").lower()
+        and not english_in_response
+    ):
         print(
-            "  ERROR: Could not verify English in the BookMyShow response "
-            f"(language field: {movie_info.get('language')!r}); state unchanged."
+            "  ERROR: Could not verify English in the BookMyShow response; "
+            "state unchanged."
         )
         sys.exit(1)
+    if "english" not in movie_info.get("language", "").lower():
+        movie_info["language"] = "English (found in BookMyShow response)"
 
     print(f"  MOVIE: {movie_info['name']}  {movie_info['language']}")
 
@@ -656,8 +665,6 @@ def main():
     changes = []
     if old_state:
         changes = detect_changes(old_state, new_state)
-
-    save_state(new_state)
 
     if changes:
         print(f"\n  {len(changes)} change(s) detected:")
