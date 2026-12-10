@@ -559,6 +559,18 @@ def main():
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     print(f"[{now_str}] BMS Ticket Checker — CI mode")
 
+    if os.getenv("BMS_TEST_EMAIL", "").strip().lower() == "true":
+        send_email(
+            "Test email — MovieMax Doomsday alerts",
+            ["This is a test of the iCloud email connection. "
+             "MovieMax, Kasaragod is the cinema being monitored. "
+             "No tickets have been booked."],
+            [],
+            {"name": "Avengers: Doomsday"},
+        )
+        print("  Test email completed. No BookMyShow check was run.")
+        return
+
     # Parse config
     parsed = parse_bms_url(CONFIG["url"])
     event_code = parsed["event_code"]
