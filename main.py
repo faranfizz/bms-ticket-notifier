@@ -667,6 +667,16 @@ def main():
     changes = []
     if old_state:
         changes = detect_changes(old_state, new_state)
+    else:
+        # On the first successful run, notify if MovieMax is already showing
+        # a bookable screening; do not silently absorb an existing listing.
+        for show in new_state.get("shows", {}).values():
+            if show.get("status") in ("1", "2", "3"):
+                changes.append(
+                    f"FIRST CHECK BOOKABLE LISTING: {show['venue']} "
+                    f"{show['time']} [{show['date']}] — "
+                    f"{show['cat']} Rs.{show['price']}"
+                )
 
     if changes:
         print(f"\n  {len(changes)} change(s) detected:")
