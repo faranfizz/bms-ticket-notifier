@@ -1,13 +1,13 @@
 # BMS Ticket Notifier — Avengers: Doomsday
 
-This fork is configured for the BookMyShow **Avengers: Doomsday English 3D** event in Kasaragod.
+This fork is configured for the BookMyShow **Avengers: Doomsday English 3D** event at MovieMax Circle, Kasaragod.
 
 ## Monitoring configuration
 
 - Event code: `ET00526289`
 - Region slug: `kasaragod`
 - Dates checked: 17–23 December 2026
-- Cinema filter: all cinemas returned for the Kasaragod region
+- Cinema filter: MovieMax Circle (BookMyShow venue name contains “MovieMax”)
 - Check schedule: every 30 minutes, subject to GitHub Actions scheduling delays
 
 The first successful check silently saves the current listing as its baseline. Later checks email only for a newly bookable show/category, a date opening, a showtime or screen/format change, a price change, or a category becoming bookable again after being listed as sold out.
@@ -40,7 +40,7 @@ Scheduled checks then run automatically. GitHub may start scheduled workflows la
 
 ## Scope and limitations
 
-- This version currently watches the Kasaragod BookMyShow region only. Kannur/Payyanur and Mangaluru are not configured yet.
+- This version currently watches MovieMax in the Kasaragod BookMyShow region only. Other Kasaragod cinemas, Kannur/Payyanur and Mangaluru are not configured.
 - It can report only the screen/format details that BookMyShow includes in its response. It will not infer a Doomsday auditorium or projection format from a cinema's general equipment specifications.
 - The `KASA` API region code is a provisional candidate based on the BookMyShow `/kasa/` city route; the coordinates and geohash are approximate Kasaragod city-centre values. They have not yet been validated against the live API. A successful first Actions run is required to confirm the request. If BookMyShow rejects or blocks it, the run fails without advancing the saved state.
 - GitHub Actions schedule timing is not exact.
