@@ -27,9 +27,8 @@ jobs:
 
       - name: Run checker
         env:
-          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          RESEND_TO_EMAIL: ${{ secrets.RESEND_TO_EMAIL }}
-          RESEND_FROM_EMAIL: ${{ secrets.RESEND_FROM_EMAIL }}
+          ICLOUD_EMAIL: ${{ secrets.ICLOUD_EMAIL }}
+          ICLOUD_APP_PASSWORD: ${{ secrets.ICLOUD_APP_PASSWORD }}
           BMS_URL: https://in.bookmyshow.com/movies/kasaragod/avengers-doomsday-3d-kasaragod/buytickets/ET00526289
           BMS_DATES: 20261217,20261218,20261219,20261220,20261221,20261222,20261223
           BMS_THEATRE: "MovieMax"
